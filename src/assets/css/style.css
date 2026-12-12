@@ -1839,3 +1839,19 @@ main:has(> .page-hero) > .doctor-profile-details { padding-top: 8px; }
 html{color-scheme:only light;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 /* Use the same four/three menu grouping across normal phone widths. */
 @media(max-width:640px){.editorial-header .nav{row-gap:0}.editorial-header .nav::after{content:"";flex-basis:100%;height:0;order:1}.editorial-header .nav>:nth-child(n+5){order:2}}
+
+/* Logo artwork (cut from the clinic's original files) */
+.brand { gap: 10px; }
+.brand img { display: block; width: auto; }
+.brand .brand-mark { height: 46px; }
+.brand .brand-word { height: 34px; }
+.masthead .brand { gap: 8px; }
+.masthead .brand .brand-mark { height: 42px; }
+.masthead .brand .brand-word { height: 30px; }
+.site-footer .brand .brand-mark { height: 64px; }
+.site-footer .brand .brand-word { height: 44px; }
+.cta-band .art img, .spec .art img { width: 100%; height: auto; }
+@media (max-width: 640px) {
+  .masthead .brand .brand-mark { height: 34px; }
+  .masthead .brand .brand-word { height: 24px; }
+}

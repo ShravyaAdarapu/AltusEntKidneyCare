@@ -90,17 +90,18 @@ ICONS = {
     "star": '★',
 }
 
-LOGO = """<svg class="mark" viewBox="0 0 100 120" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-<g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
-<path d="M66 8C40 4 22 22 24 46c0 4-4 8-8 14-1 2 1 3 4 3l1 7c-1 2 1 3 2 4-2 2-1 4 1 5 0 5 3 8 9 8l7-1c2 6 0 14-4 22"/>
-<path d="M48 36c0-12 18-12 18 2 0 10-10 12-10 20 0 8-8 8-8 2"/><path d="M54 38c0-5 7-5 7 0"/>
-</g>
-<path d="M80 38c12 0 16 14 14 22-2 10-10 16-18 12-4-2-2-8-4-12s-6-4-6-10c0-8 6-12 14-12Z" fill="#b0906f"/>
-<path d="M72 62c-8 8-10 28-16 48" fill="none" stroke="#b0906f" stroke-width="3" stroke-linecap="round"/>
-</svg>"""
+# Logo files are cut from the clinic's original artwork by scripts/make_logo_assets.py.
+LOGO = '<img class="brand-art" src="assets/img/altus-mark-light.png" alt="" width="164" height="202" loading="lazy" decoding="async">'
 
-BRAND = f"""<a href="index.html" class="brand" aria-label="Altus ENT &amp; Kidney Care home">{LOGO}
-<span class="brand-text"><strong>ALTUS</strong><small>ENT &amp; Kidney Care</small></span></a>"""
+
+def brand(variant=""):
+    return (f'<a href="index.html" class="brand" aria-label="Altus ENT &amp; Kidney Care home">'
+            f'<img class="brand-mark" src="assets/img/altus-mark{variant}.png" alt="" width="164" height="202" loading="eager" decoding="async">'
+            f'<img class="brand-word" src="assets/img/altus-wordmark{variant}.png" alt="Altus ENT &amp; Kidney Care" width="299" height="96" loading="eager" decoding="async"></a>')
+
+
+BRAND = brand()
+BRAND_LIGHT = brand("-light")
 
 # Clinic-confirmed consultation hours.
 TIMINGS = """<table class="timings">
@@ -111,6 +112,7 @@ TIMINGS = """<table class="timings">
 PARTS = {
     "timings": TIMINGS,
     "brand": BRAND,
+    "brand-light": BRAND_LIGHT,
     "logo": LOGO,
     "cta": """<section class="section tight"><div class="wrap"><div class="cta-band reveal">
 <div class="art">{{part:logo}}</div>
@@ -184,7 +186,7 @@ LAYOUT = """<!doctype html>
 </main>
 <footer class="site-footer"><div class="wrap">
 <div class="footer-grid">
-<div>{{{{part:brand}}}}
+<div>{{{{part:brand-light}}}}
 <p>Specialist kidney and ENT care under one roof in Shaikpet, Hyderabad. Led by Dr. Chetan Veeramaneni and Dr. T. Mounika Rao.</p>
 <div class="socials">
 <a href="{{{{site:instagram}}}}" target="_blank" rel="noopener" aria-label="Instagram">{{{{icon:instagram}}}}</a>
@@ -265,6 +267,8 @@ def responsive_images(html, manifest):
     def transform(match):
         nonlocal image_index
         tag = match.group(0)
+        if 'class="brand-' in tag:
+            return tag
         source = re.search(r'\bsrc="([^"]+)"', tag)
         if not source:
             return tag
@@ -301,7 +305,6 @@ def build():
     shutil.copytree(SRC / "assets", DIST / "assets", dirs_exist_ok=True)
     shutil.copytree(Path(__file__).parent / "backend/public", DIST, dirs_exist_ok=True)
     (DIST / "assets" / "img").mkdir(exist_ok=True)
-    (DIST / "assets" / "img" / "favicon.svg").write_text(LOGO.replace('class="mark" ', '').replace("currentColor", "#5c3d26"), encoding="utf-8")
     script_version = hashlib.sha256((SRC / "assets/js/main.js").read_bytes()).hexdigest()[:12]
     booking_version = hashlib.sha256((SRC / "assets/js/booking.js").read_bytes()).hexdigest()[:12]
     style_version = hashlib.sha256((SRC / "assets/css/style.css").read_bytes()).hexdigest()[:12]
