@@ -28,9 +28,27 @@ TAN = np.array([196, 160, 120], float)
 
 
 def light_variant(rgb):
-    """Brown and taupe ink becomes ivory; the tan kidney and A swoosh become a warm tan."""
+    """Brown and taupe ink becomes ivory; the tan kidney and A swoosh become a warm tan.
+
+    A stroke is tan when it is both warm and light at its core. Warmth is
+    (r - b) / (255 - mean), which stays the same as an anti-aliased edge fades
+    into white, averaged over a small neighbourhood so strokes don't speckle.
+    Core lightness is the darkest value nearby, so a stroke's soft edge is judged
+    by its solid centre (dark brown ALTUS letters stay ivory, the lighter tan
+    kidney and swoosh go tan).
+    """
+    from PIL import ImageFilter
     r, b = rgb[..., 0], rgb[..., 2]
-    tan = ((r - b) > 28) & (rgb.mean(2) > 100)
+    mean = rgb.mean(2)
+
+    def blur(a, k=9):
+        kernel = np.ones(k) / k
+        a = np.apply_along_axis(np.convolve, 0, a, kernel, "same")
+        return np.apply_along_axis(np.convolve, 1, a, kernel, "same")
+
+    ratio = blur(np.clip(r - b, 0, None)) / np.maximum(blur(255 - mean), 1e-3)
+    core = np.asarray(Image.fromarray(mean.astype(np.uint8)).filter(ImageFilter.MinFilter(5)), float)
+    tan = (ratio > 0.28) & (core > 85)
     return np.where(tan[..., None], TAN, IVORY)
 
 
@@ -69,7 +87,8 @@ def main(src):
     OUT.mkdir(parents=True, exist_ok=True)
     for name, box in boxes.items():
         to_image(ink, alpha, box).save(OUT / f"altus-{name}.png", optimize=True)
-        to_image(light, alpha, box).save(OUT / f"altus-{name}-light.png", optimize=True)
+        # Light ink sits on dark photos and panels: firm up the thin taupe strokes so they read.
+        to_image(light, np.minimum(alpha * 1.5, 1), box).save(OUT / f"altus-{name}-light.png", optimize=True)
 
     mark = to_image(ink, alpha, boxes["mark"])
     side = max(mark.size)

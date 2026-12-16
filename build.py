@@ -91,13 +91,13 @@ ICONS = {
 }
 
 # Logo files are cut from the clinic's original artwork by scripts/make_logo_assets.py.
-LOGO = '<img class="brand-art" src="assets/img/altus-mark-light.png" alt="" width="164" height="202" loading="lazy" decoding="async">'
+LOGO = '<img class="brand-art" src="assets/img/altus-mark-light.png" alt="" width="247" height="307" loading="lazy" decoding="async">'
 
 
 def brand(variant=""):
     return (f'<a href="index.html" class="brand" aria-label="Altus ENT &amp; Kidney Care home">'
-            f'<img class="brand-mark" src="assets/img/altus-mark{variant}.png" alt="" width="164" height="202" loading="eager" decoding="async">'
-            f'<img class="brand-word" src="assets/img/altus-wordmark{variant}.png" alt="Altus ENT &amp; Kidney Care" width="299" height="96" loading="eager" decoding="async"></a>')
+            f'<img class="brand-mark" src="assets/img/altus-mark{variant}.png" alt="" width="247" height="307" loading="eager" decoding="async">'
+            f'<img class="brand-word" src="assets/img/altus-wordmark{variant}.png" alt="Altus ENT &amp; Kidney Care" width="453" height="141" loading="eager" decoding="async"></a>')
 
 
 BRAND = brand()

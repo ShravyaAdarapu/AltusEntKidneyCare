@@ -298,5 +298,25 @@
       "height": 1280,
       "bytes": 225748
     }
+  ],
+  "dr-mounika": [
+    {
+      "path": "assets/img/dr-mounika-480-95597ee29d.webp",
+      "width": 480,
+      "height": 600,
+      "bytes": 30216
+    },
+    {
+      "path": "assets/img/dr-mounika-960-705f20a329.webp",
+      "width": 960,
+      "height": 1200,
+      "bytes": 103382
+    },
+    {
+      "path": "assets/img/dr-mounika-1600-2081547256.webp",
+      "width": 1600,
+      "height": 2000,
+      "bytes": 258828
+    }
   ]
 }
