@@ -15,13 +15,13 @@ for path in ROOT.glob('*.html'):
  page=Page();page.feed(path.read_text(encoding='utf-8'))
  assert any('booking.js' in x for x in page.scripts)==(path.stem in ['book-appointment','contact']),path
  for image in page.images:
-  src=image.get('src','')
+  src=image.get('src','').split('?')[0]
   if src.startswith('assets/'):
    assert (ROOT/src).is_file(),(path,src)
   assert not src.startswith('https://images.unsplash.com/'),(path,src)
   if 'srcset' in image:
    assert int(image['width'])>0 and int(image['height'])>0,(path,src)
-   for variant in image['srcset'].split(','):assert (ROOT/variant.strip().split()[0]).is_file(),variant
+   for variant in image['srcset'].split(','):assert (ROOT/variant.strip().split()[0].split('?')[0]).is_file(),variant
  assert not any('youtube' in x for x in page.frames),path
  assert not any('fonts.googleapis.com' in x for x in page.font_links),path
 css=ROOT/'assets/css/style.css'

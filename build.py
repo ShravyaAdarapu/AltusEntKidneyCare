@@ -301,6 +301,23 @@ def responsive_images(html, manifest):
     return re.sub(r'<img\b[^>]*>', transform, html)
 
 
+def version_assets(html):
+    # Unhashed files (logo, favicon, photos) get ?v=<content hash> so phones and
+    # the Hostinger CDN, which cache images for a week, fetch a changed file at once.
+    def stamp(match):
+        path = match.group(2)
+        if re.search(r'-\d+-[0-9a-f]{10}\.webp$', path):
+            return match.group(0)
+        source = SRC / path
+        if not source.is_file():
+            source = DIST / path
+        if not source.is_file():
+            return match.group(0)
+        digest = hashlib.sha256(source.read_bytes()).hexdigest()[:10]
+        return f'{match.group(1)}{path}?v={digest}"'
+    return re.sub(r'((?:src|href|data-photo)=")(assets/[^"?#]+\.(?:png|jpe?g|svg|webp|mp4))"', stamp, html)
+
+
 def build():
     shutil.copytree(SRC / "assets", DIST / "assets", dirs_exist_ok=True)
     shutil.copytree(Path(__file__).parent / "backend/public", DIST, dirs_exist_ok=True)
@@ -318,7 +335,7 @@ def build():
                              nav=nav_html(meta.get("nav", "")), body=body, schema=SCHEMA,
                              performance_head=('<link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/dm-sans-latin.woff2"><link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/fraunces-latin.woff2">'+('<link rel="preload" as="image" href="'+manifest["photo-1519494026892-80bbd2d6fd0d"][-1]["path"]+'">' if page.stem=="index" else "")),
                              booking_script=('<script src="assets/js/booking.js?v='+booking_version+'" defer></script>' if page.stem in ["book-appointment","contact"] else ""), script_version=script_version, style_version=style_version, booking_version=booking_version)
-        (DIST / page.name).write_text(responsive_images(clean_page_links(render(html)), manifest), encoding="utf-8")
+        (DIST / page.name).write_text(version_assets(responsive_images(clean_page_links(render(html)), manifest)), encoding="utf-8")
         print("built", page.name)
 
 

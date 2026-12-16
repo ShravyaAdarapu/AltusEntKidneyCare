@@ -33,14 +33,14 @@
   const slug=()=>doctor.selectedIndex===1?'mounika':'chetan';
   const doctorDetails={
     chetan:{name:'Dr. Chetan Veeramaneni',specialty:'Nephrologist & Renal Transplant Physician',registration:'93478',photo:'assets/img/dr-chetan-profile-960-fd3035f6a8.webp'},
-    mounika:{name:'Dr. T. Mounika Rao',specialty:'ENT, Head & Neck Surgeon',registration:'89681',photo:'assets/img/dr-mounika.jpg'}
+    mounika:{name:'Dr. T. Mounika Rao',specialty:'ENT, Head & Neck Surgeon',registration:'89681',photo:'assets/img/dr-mounika-960-705f20a329.webp'}
   };
   function updateDoctor(){
     const detail=doctorDetails[slug()];
     document.querySelector('#bookingDoctorName').textContent=detail.name;
     document.querySelector('#bookingDoctorSpecialty').textContent=detail.specialty;
     document.querySelector('#bookingDoctorRegistration').textContent='NMR registration no. '+detail.registration;
-    const photo=document.querySelector('#bookingDoctorPhoto');photo.src=detail.photo;photo.alt=detail.name;
+    const photo=document.querySelector('#bookingDoctorPhoto');photo.removeAttribute('srcset');photo.removeAttribute('sizes');photo.src=detail.photo;photo.alt=detail.name;
   }
   const key=keyFor(); let today='',max='',selected='',visible,slots=[],minute=null,sequence=0,loading=true,ready=false;
   const dateKey=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
