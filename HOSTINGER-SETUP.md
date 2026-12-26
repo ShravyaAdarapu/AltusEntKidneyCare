@@ -26,6 +26,8 @@ This package uses PHP 8.2+ and MySQL with PDO MySQL enabled. No payment integrat
 
 If the original schema has already been imported, run `backend/update-evening-hours.sql` once to update existing schedules to 6–10 PM. Existing appointments and closed dates are preserved.
 
+Online consultation booking (₹1,500) needs `backend/add-online-consultation.sql` run once on an existing database, after a backup. New installations get it from `schema.sql`. Until it is run, the website keeps taking in-clinic bookings and hides the online option. Online and in-clinic bookings share the same doctor time slots. No online payment is taken; the front desk arranges payment with the patient.
+
 ## Automatic deployment from GitHub
 
 The workflow `.github/workflows/hostinger.yml` builds from `src` on pushes to `main` and uploads only `dist` using encrypted SSH/SFTP. Manual runs are available under Actions → Deploy to Hostinger. Vercel can remain a separate preview deployment; PHP booking requires Hostinger.

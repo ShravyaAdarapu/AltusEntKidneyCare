@@ -74,6 +74,7 @@ ICONS = {
     "moon": f'<svg {I}><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>',
     "flower": f'<svg {I}><circle cx="12" cy="12" r="2.5"/><path d="M12 9.5C12 6 10 4 12 3s2 3 0 6.5Zm0 5c0 3.5 2 5.5 0 6.5s-2-3 0-6.5ZM9.5 12C6 12 4 14 3 12s3-2 6.5 0Zm5 0c3.5 0 5.5-2 6.5 0s-3 2-6.5 0Z"/></svg>',
     "scope": f'<svg {I}><path d="M6 3v6a4 4 0 0 0 8 0V3"/><path d="M10 13v3a5 5 0 0 0 10 0v-2"/><circle cx="20" cy="12" r="2"/></svg>',
+    "video": f'<svg {I}><rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10.5 6-3.5v10l-6-3.5"/></svg>',
     "shield": f'<svg {I}><path d="M12 3 5 6v5c0 5 3 8.5 7 10 4-1.5 7-5 7-10V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg>',
     "users": f'<svg {I}><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6.5 6.5-6.5s6.5 2.9 6.5 6.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2 .7 3.5 3 3.5 6"/></svg>',
     "award": f'<svg {I}><circle cx="12" cy="9" r="6"/><path d="m8.5 14-1.5 7 5-3 5 3-1.5-7"/></svg>',

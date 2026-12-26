@@ -1856,6 +1856,10 @@ html{color-scheme:only light;-webkit-text-size-adjust:100%;text-size-adjust:100%
   .masthead .brand .brand-word { height: 24px; }
 }
 
+/* In-clinic or online consultation choice */
+.booking-mode-label{display:block;margin-bottom:6px;font-size:.86rem;font-weight:500;color:var(--brown-800)}
+.booking-doctor-summary .booking-fee span{font-size:inherit;color:inherit}
+
 /* Booking confirmation popup */
 .booking-success-dialog{width:min(440px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;padding:32px 28px 24px;border:1px solid var(--line);border-radius:var(--radius);background:var(--white);color:var(--ink);text-align:center;box-shadow:var(--shadow)}
 .booking-success-dialog::backdrop{background:#241b13bb}

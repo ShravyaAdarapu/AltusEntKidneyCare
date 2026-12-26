@@ -32,6 +32,8 @@ CREATE TABLE IF NOT EXISTS appointments (
   phone VARCHAR(25) NOT NULL,
   age TINYINT UNSIGNED NULL,
   visit_type VARCHAR(40) NOT NULL,
+  consultation_mode ENUM('clinic','online') NOT NULL DEFAULT 'clinic',
+  consultation_fee SMALLINT UNSIGNED NULL,
   concern TEXT NOT NULL,
   status ENUM('requested','confirmed','cancelled','completed') NOT NULL DEFAULT 'requested',
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,

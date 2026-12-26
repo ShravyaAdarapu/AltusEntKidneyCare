@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 date_default_timezone_set('Asia/Kolkata');
+const ONLINE_FEE = 1500; // Rupees. Also shown in booking.js and the site pages.
 ini_set('display_errors', '0');
 header('Cache-Control: no-store, private');
 header('X-Content-Type-Options: nosniff');
@@ -201,12 +202,29 @@ function requestKey(array $data): string {
     return $key;
 }
 
+// Existing databases need backend/add-online-consultation.sql. Until it has been run,
+// in-clinic booking keeps working and online consultation is not offered.
+function onlineReady(): bool {
+    static $ready = null;
+    return $ready ??= (bool)query("SHOW COLUMNS FROM appointments LIKE 'consultation_mode'")->fetch();
+}
+function modeColumns(): string {
+    return onlineReady() ? 'a.consultation_mode,a.consultation_fee' : "'clinic' AS consultation_mode,NULL AS consultation_fee";
+}
+function modeValue(array $data, string $default = ''): string {
+    $mode = textValue($data, 'mode', 10, false) ?: $default;
+    if ($mode !== '' && !in_array($mode, ['clinic', 'online'], true)) fail(422, 'Choose an in-clinic or online consultation.');
+    if ($mode === 'online' && !onlineReady()) fail(503, 'Online consultation booking is not available yet. Please call the clinic.');
+    return $mode;
+}
+
 function publicResponse(array $row): array {
     return [
         'reference' => $row['reference'],
         'status' => $row['status'],
         'date' => $row['visit_date'],
         'minute' => (int)$row['start_minute'],
+        'mode' => $row['consultation_mode'] ?? 'clinic',
     ];
 }
 
@@ -222,12 +240,13 @@ function saveAppointment(array $data): array {
     if (!is_int($minute) || $minute < 0 || $minute > 1410 || $minute % 30 !== 0) fail(422, 'Choose a time.');
     $visit = textValue($data, 'visit', 40);
     if (!in_array($visit, ['First consultation', 'Follow-up', 'Second opinion', 'Report review'], true)) fail(422, 'Choose a visit type.');
+    $mode = modeValue($data, 'clinic');
     $age = $data['age'] ?? null;
     if ($age === '') $age = null;
     if ($age !== null && (!is_int($age) || $age < 0 || $age > 120)) fail(422, 'Check the age.');
     $message = textValue($data, 'message', 2000, false);
     $key = requestKey($data);
-    $fingerprint = hash_hmac('sha256', json_encode([$name, $phone, $doctor['slug'], $date, $minute, $visit, $age, $message]), $config['secret']);
+    $fingerprint = hash_hmac('sha256', json_encode([$name, $phone, $doctor['slug'], $date, $minute, $visit, $age, $message, $mode]), $config['secret']);
     // The doctor row is locked by this transaction before checking or reserving a slot.
     $previous = query('SELECT * FROM appointments WHERE request_key = ?', [$key])->fetch();
     if ($previous) {
@@ -239,14 +258,16 @@ function saveAppointment(array $data): array {
     query('INSERT INTO appointments (reference, request_key, fingerprint, doctor_id, visit_date, start_minute, patient_name, phone, age, visit_type, concern, status)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [$reference, $key, $fingerprint, $doctor['id'], $date, $minute, $name, $phone, $age, $visit, $message, 'requested']);
     $id = $db->lastInsertId();
+    // The server sets the fee. In-clinic fees stay unrecorded because follow-ups can be free.
+    if ($mode === 'online') query('UPDATE appointments SET consultation_mode = ?, consultation_fee = ? WHERE id = ?', [$mode, ONLINE_FEE, $id]);
     query('INSERT INTO reservations (doctor_id, visit_date, start_minute, appointment_id) VALUES (?, ?, ?, ?)', [$doctor['id'], $date, $minute, $id]);
-    return ['reference' => $reference, 'status' => 'requested', 'date' => $date, 'minute' => $minute];
+    return ['reference' => $reference, 'status' => 'requested', 'date' => $date, 'minute' => $minute, 'mode' => $mode];
 }
 
 $action = $_GET['action'] ?? '';
 try {
     if ($action === 'bootstrap' && $_SERVER['REQUEST_METHOD'] === 'GET') {
-        respond(['csrf' => $_SESSION['csrf'], 'today' => date('Y-m-d'), 'max_date' => date('Y-m-d', strtotime('+90 days')), 'user' => ($staff = currentStaff()) ? publicStaff($staff) : null, 'doctors' => query('SELECT slug, name, specialty FROM doctors WHERE active = 1 ORDER BY id')->fetchAll()]);
+        respond(['csrf' => $_SESSION['csrf'], 'today' => date('Y-m-d'), 'max_date' => date('Y-m-d', strtotime('+90 days')), 'online_available' => onlineReady(), 'user' => ($staff = currentStaff()) ? publicStaff($staff) : null, 'doctors' => query('SELECT slug, name, specialty FROM doctors WHERE active = 1 ORDER BY id')->fetchAll()]);
     }
     if ($action === 'availability' && $_SERVER['REQUEST_METHOD'] === 'GET') {
         rateLimit('availability', 240, 60);
@@ -307,7 +328,7 @@ try {
             dateValue($date);
             $doctorFilter = $viewer['role']==='doctor' ? ' AND d.id='.(int)$viewer['doctor_id'] : '';
             respond([
-                'appointments'=>query('SELECT a.id,a.reference,a.visit_date,a.start_minute,a.patient_name,a.phone,a.age,a.visit_type,a.concern,a.status,d.name AS doctor FROM appointments a JOIN doctors d ON d.id=a.doctor_id WHERE a.visit_date=?'.$doctorFilter.' ORDER BY a.start_minute,a.id',[$date])->fetchAll(),
+                'appointments'=>query('SELECT a.id,a.reference,a.visit_date,a.start_minute,a.patient_name,a.phone,a.age,a.visit_type,'.modeColumns().',a.concern,a.status,d.name AS doctor FROM appointments a JOIN doctors d ON d.id=a.doctor_id WHERE a.visit_date=?'.$doctorFilter.' ORDER BY a.start_minute,a.id',[$date])->fetchAll(),
                 'enquiries'=>$viewer['role']==='reception' ? query('SELECT id,reference,patient_name,phone,message,is_resolved,created_at FROM enquiries ORDER BY id DESC LIMIT 100')->fetchAll() : [],
                 'hours'=>query('SELECT d.slug,h.weekday,h.is_open,h.start_minute,h.end_minute FROM weekly_hours h JOIN doctors d ON d.id=h.doctor_id WHERE 1=1'.$doctorFilter.' ORDER BY d.id,h.weekday')->fetchAll(),
                 'closures'=>query('SELECT d.slug,c.closed_date FROM closed_dates c JOIN doctors d ON d.id=c.doctor_id WHERE c.closed_date>=CURRENT_DATE'.$doctorFilter.' ORDER BY c.closed_date')->fetchAll(),
@@ -372,6 +393,8 @@ try {
                 if (!in_array($status, ['requested','confirmed','completed','cancelled'], true)) fail(422, 'Choose a valid status.');
                 $where[] = 'a.status = ?'; $params[] = $status;
             }
+            $mode = modeValue($data);
+            if ($mode !== '' && onlineReady()) {$where[] = 'a.consultation_mode = ?'; $params[] = $mode;}
             $search = textValue($data, 'search', 100, false);
             if ($search !== '') {
                 $where[] = '(a.patient_name LIKE ? OR a.phone LIKE ? OR a.reference LIKE ?)';
@@ -380,7 +403,7 @@ try {
             $clause = implode(' AND ', $where);
             $page = $data['page'] ?? 1; if (!is_int($page) || $page<1 || $page>100000) fail(422,'Choose a valid page.'); $offset = ($page - 1) * 25;
             $total = (int)query('SELECT COUNT(*) FROM appointments a JOIN doctors d ON d.id=a.doctor_id WHERE '.$clause, $params)->fetchColumn();
-            $rows = query('SELECT a.id,a.reference,a.visit_date,a.start_minute,a.patient_name,a.phone,a.age,a.visit_type,a.concern,a.status,d.slug AS doctor_slug,d.name AS doctor FROM appointments a JOIN doctors d ON d.id=a.doctor_id WHERE '.$clause.' ORDER BY a.visit_date,a.start_minute,a.id LIMIT 25 OFFSET '.$offset, $params)->fetchAll();
+            $rows = query('SELECT a.id,a.reference,a.visit_date,a.start_minute,a.patient_name,a.phone,a.age,a.visit_type,'.modeColumns().',a.concern,a.status,d.slug AS doctor_slug,d.name AS doctor FROM appointments a JOIN doctors d ON d.id=a.doctor_id WHERE '.$clause.' ORDER BY a.visit_date,a.start_minute,a.id LIMIT 25 OFFSET '.$offset, $params)->fetchAll();
             $summaryParams = [$from,$to]; $summaryWhere = 'a.visit_date BETWEEN ? AND ?';
             if ($slug !== '') {$summaryWhere .= ' AND d.slug = ?'; $summaryParams[] = $slug;}
             $summary = query('SELECT a.status,COUNT(*) AS total FROM appointments a JOIN doctors d ON d.id=a.doctor_id WHERE '.$summaryWhere.' GROUP BY a.status', $summaryParams)->fetchAll();
@@ -391,7 +414,7 @@ try {
             // Shared family numbers must not merge patients with different names.
             $phoneDigits = preg_replace('/\D/', '', $phone);
             $historyScope = $viewer['role']==='doctor' && ($data['shared']??false)!==true ? ' AND a.doctor_id='.(int)$viewer['doctor_id'] : '';
-            $rows = query("SELECT a.reference,a.visit_date,a.start_minute,a.visit_type,a.concern,a.status,d.name AS doctor FROM appointments a JOIN doctors d ON d.id=a.doctor_id WHERE a.patient_name = ? AND REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(a.phone,'+',''),' ',''),'-',''),'(',''),')','') = ? ".$historyScope." ORDER BY a.visit_date DESC,a.start_minute DESC LIMIT 200", [$name,$phoneDigits])->fetchAll();
+            $rows = query("SELECT a.reference,a.visit_date,a.start_minute,a.visit_type,".modeColumns().",a.concern,a.status,d.name AS doctor FROM appointments a JOIN doctors d ON d.id=a.doctor_id WHERE a.patient_name = ? AND REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(a.phone,'+',''),' ',''),'-',''),'(',''),')','') = ? ".$historyScope." ORDER BY a.visit_date DESC,a.start_minute DESC LIMIT 200", [$name,$phoneDigits])->fetchAll();
             respond(['visits'=>$rows]);
         }
         if ($action === 'admin-create') {

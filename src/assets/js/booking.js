@@ -35,6 +35,24 @@
     chetan:{name:'Dr. Chetan Veeramaneni',specialty:'Nephrologist & Renal Transplant Physician',registration:'93478',photo:'assets/img/dr-chetan-profile-960-fd3035f6a8.webp'},
     mounika:{name:'Dr. T. Mounika Rao',specialty:'ENT, Head & Neck Surgeon',registration:'89681',photo:'assets/img/dr-mounika-960-5029c4c306.webp'}
   };
+  const modeDetails={
+    clinic:{label:'In-clinic visit',fee:'₹800',feeLabel:'Consultation fee',place:'Shaikpet, Hyderabad',note:'One free follow-up visit within 10 days.'},
+    online:{label:'Online consultation',fee:'₹1,500',feeLabel:'Online consultation fee',place:'Online consultation',note:'Our front desk will call you to confirm the time and share payment and joining details.'}
+  };
+  const mode=()=>form.elements.mode.value==='online'?'online':'clinic';
+  function updateMode(){
+    const detail=modeDetails[mode()];
+    document.querySelector('#bookingFee').textContent=detail.fee;
+    document.querySelector('#bookingFeeLabel').textContent=detail.feeLabel;
+    document.querySelector('#bookingPlace').textContent=detail.place;
+    document.querySelector('#bookingModeNote').textContent=detail.note;
+  }
+  // The server reports whether its database can store online consultations yet.
+  function applySetup(setup){
+    const available=setup.online_available===true;
+    document.querySelector('#bookingMode').hidden=!available;
+    if(!available)form.querySelector('#mode-clinic').checked=true;
+  }
   function updateDoctor(){
     const detail=doctorDetails[slug()];
     document.querySelector('#bookingDoctorName').textContent=detail.name;
@@ -45,9 +63,9 @@
   let key=keyFor(); let today='',max='',selected='',visible,slots=[],minute=null,sequence=0,loading=true,ready=false;
   const dateKey=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
   function render() {
-    updateDoctor();
+    updateDoctor();updateMode();
     const selectedSlot=slots.find(s=>s.minute===minute);
-    document.querySelector('#bookingSelection').textContent=selectedSlot?'Selected: '+selected+' at '+selectedSlot.label+' · '+doctorDetails[slug()].name:'Choose a date and time for your visit.';
+    document.querySelector('#bookingSelection').textContent=selectedSlot?'Selected: '+selected+' at '+selectedSlot.label+' · '+doctorDetails[slug()].name+' · '+modeDetails[mode()].label+' ('+modeDetails[mode()].fee+')':'Choose a date and time for your visit.';
     calendar.innerHTML='<strong class="booking-time-label">Preferred time · India time</strong><div class="booking-times"></div>';
     dateInput.min=today;dateInput.max=max;
     const times=calendar.querySelector('.booking-times');
@@ -57,7 +75,7 @@
   }
   async function load() {
     const seq=++sequence; loading=true; slots=[]; minute=null; render(); note.textContent='';
-    try { if(!ready){const setup=await api('bootstrap');if(seq!==sequence)return;csrf=setup.csrf;today=setup.today;max=setup.max_date;ready=true;if(selected<today)selected=today;} const data=await api('availability&doctor='+encodeURIComponent(slug())+'&date='+selected); if(seq!==sequence)return; today=data.today; slots=data.slots; }
+    try { if(!ready){const setup=await api('bootstrap');if(seq!==sequence)return;csrf=setup.csrf;today=setup.today;max=setup.max_date;applySetup(setup);ready=true;if(selected<today)selected=today;} const data=await api('availability&doctor='+encodeURIComponent(slug())+'&date='+selected); if(seq!==sequence)return; today=data.today; slots=data.slots; }
     catch(error){if(seq!==sequence)return;ready=false;slots=previewTimes();note.textContent=error.message;}
     loading=false;render();
   }
@@ -71,6 +89,7 @@
     render();calendar.querySelector('[data-time="'+minute+'"]').focus();
   });
   form.querySelectorAll('[name=specialty]').forEach(r=>r.addEventListener('change',()=>{doctor.selectedIndex=r.id==='spec-ent'?1:0;if(today)load();}));
+  form.querySelectorAll('[name=mode]').forEach(r=>r.addEventListener('change',render));
   doctor.addEventListener('change',()=>{document.querySelector(slug()==='mounika'?'#spec-ent':'#spec-kidney').checked=true;if(today)load();});
   if(new URLSearchParams(location.search).get('s')==='ent'){doctor.selectedIndex=1;document.querySelector('#spec-ent').checked=true;}
   function previewTimes() {
@@ -85,19 +104,20 @@
   dateInput.required=true;document.querySelector('#bookingDateFallback').hidden=false;
   document.querySelector('#bookingTimeFallback').hidden=true;calendar.hidden=false;slots=previewTimes();render();
   boot.then(data=>{
-    ready=true;today=data.today;max=data.max_date;selected=today;visible=new Date(today+'T12:00:00');visible.setDate(1);load();
+    ready=true;today=data.today;max=data.max_date;applySetup(data);selected=today;visible=new Date(today+'T12:00:00');visible.setDate(1);load();
   }).catch(error=>{loading=false;ready=false;slots=previewTimes();render();note.textContent=error.message;});
   const successDialog=document.querySelector('#bookingSuccessDialog');
   successDialog.querySelector('button').addEventListener('click',()=>successDialog.close());
   successDialog.addEventListener('click',event=>{if(event.target===successDialog)successDialog.close();});
   function showSuccess(booking){
     document.querySelector('#bookingSuccessDoctor').textContent=booking.doctor;
+    document.querySelector('#bookingSuccessMode').textContent=booking.mode;
     document.querySelector('#bookingSuccessTime').textContent=booking.time;
     document.querySelector('#bookingSuccessReference').textContent=booking.reference;
     if(successDialog.showModal){successDialog.showModal();return;}
     // Browsers without dialog support keep the message inside the form.
     const success=document.querySelector('#formSuccess');
-    success.textContent='Booking successful. '+booking.doctor+', '+booking.time+'. Reference: '+booking.reference+'. Our front desk will confirm it with you.';success.classList.add('show');
+    success.textContent='Booking successful. '+booking.doctor+', '+booking.mode+', '+booking.time+'. Reference: '+booking.reference+'. Our front desk will confirm it with you.';success.classList.add('show');
   }
   function clearForm(){
     form.reset();timeInput.value='';key=keyFor();selected=today;
@@ -106,8 +126,8 @@
   form.addEventListener('submit',async event=>{
     event.preventDefault();if(!form.reportValidity()||loading||minute===null)return;
     submit.disabled=true; document.querySelector('#formSuccess').classList.remove('show');
-    const fields=new FormData(form),body={name:fields.get('name'),phone:fields.get('phone'),age:fields.get('age')===''?null:Number(fields.get('age')),doctor:slug(),date:selected,minute,visit:fields.get('visit'),message:fields.get('message'),website:fields.get('website')};body.request_key=key(body);
-    const booking={doctor:doctorDetails[slug()].name,time:new Date(selected+'T12:00:00').toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+' at '+slots.find(s=>s.minute===minute).label};
+    const fields=new FormData(form),body={name:fields.get('name'),phone:fields.get('phone'),age:fields.get('age')===''?null:Number(fields.get('age')),doctor:slug(),mode:mode(),date:selected,minute,visit:fields.get('visit'),message:fields.get('message'),website:fields.get('website')};body.request_key=key(body);
+    const booking={doctor:doctorDetails[slug()].name,mode:modeDetails[mode()].label+' · '+modeDetails[mode()].fee,time:new Date(selected+'T12:00:00').toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+' at '+slots.find(s=>s.minute===minute).label};
     try {const result=await api('book',body);clearForm();showSuccess({...booking,reference:result.reference});await load();}
     catch(error){await load();note.textContent=error.message;}finally{submit.disabled=loading||!ready||minute===null;}
   });
