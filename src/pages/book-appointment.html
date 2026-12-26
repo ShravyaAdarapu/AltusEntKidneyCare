@@ -75,4 +75,17 @@ nav: book
   </div>
 </section>
 
+<dialog class="booking-success-dialog" id="bookingSuccessDialog" aria-labelledby="bookingSuccessTitle" aria-describedby="bookingSuccessText">
+  <span class="booking-success-tick" aria-hidden="true">✓</span>
+  <h2 id="bookingSuccessTitle">Booking successful</h2>
+  <p id="bookingSuccessText">Thank you. We have received your appointment request, and our front desk will confirm it with you.</p>
+  <dl>
+    <div><dt>Doctor</dt><dd id="bookingSuccessDoctor"></dd></div>
+    <div><dt>Date and time</dt><dd id="bookingSuccessTime"></dd></div>
+    <div><dt>Reference</dt><dd id="bookingSuccessReference"></dd></div>
+  </dl>
+  <button class="btn btn-primary" type="button">Done</button>
+  <p class="booking-success-help">Need help? Call <a href="tel:{{site:phone_raw}}">{{site:phone}}</a></p>
+</dialog>
+
 

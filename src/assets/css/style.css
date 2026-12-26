@@ -1855,3 +1855,17 @@ html{color-scheme:only light;-webkit-text-size-adjust:100%;text-size-adjust:100%
   .masthead .brand .brand-mark { height: 34px; }
   .masthead .brand .brand-word { height: 24px; }
 }
+
+/* Booking confirmation popup */
+.booking-success-dialog{width:min(440px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;padding:32px 28px 24px;border:1px solid var(--line);border-radius:var(--radius);background:var(--white);color:var(--ink);text-align:center;box-shadow:var(--shadow)}
+.booking-success-dialog::backdrop{background:#241b13bb}
+.booking-success-tick{display:grid;place-content:center;width:64px;height:64px;margin:0 auto 16px;border-radius:50%;background:#eef4ec;color:var(--ok);font-size:32px;line-height:1}
+.booking-success-dialog h2{margin:0 0 8px;font-size:1.7rem}
+.booking-success-dialog p{margin:0}
+.booking-success-dialog dl{margin:20px 0;padding:4px 16px;border-radius:var(--radius-sm);background:var(--ivory-50);text-align:left;font-size:.95rem}
+.booking-success-dialog dl div{padding:10px 0}
+.booking-success-dialog dl div+div{border-top:1px solid var(--line)}
+.booking-success-dialog dt{color:var(--muted);font-size:.85rem}
+.booking-success-dialog dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.booking-success-dialog .btn{width:100%;justify-content:center}
+.booking-success-dialog .booking-success-help{margin-top:14px;font-size:.9rem;color:var(--muted)}

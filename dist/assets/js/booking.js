@@ -42,7 +42,7 @@
     document.querySelector('#bookingDoctorRegistration').textContent='NMR registration no. '+detail.registration;
     const photo=document.querySelector('#bookingDoctorPhoto');photo.removeAttribute('srcset');photo.removeAttribute('sizes');photo.src=detail.photo;photo.alt=detail.name;
   }
-  const key=keyFor(); let today='',max='',selected='',visible,slots=[],minute=null,sequence=0,loading=true,ready=false;
+  let key=keyFor(); let today='',max='',selected='',visible,slots=[],minute=null,sequence=0,loading=true,ready=false;
   const dateKey=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
   function render() {
     updateDoctor();
@@ -87,11 +87,28 @@
   boot.then(data=>{
     ready=true;today=data.today;max=data.max_date;selected=today;visible=new Date(today+'T12:00:00');visible.setDate(1);load();
   }).catch(error=>{loading=false;ready=false;slots=previewTimes();render();note.textContent=error.message;});
+  const successDialog=document.querySelector('#bookingSuccessDialog');
+  successDialog.querySelector('button').addEventListener('click',()=>successDialog.close());
+  successDialog.addEventListener('click',event=>{if(event.target===successDialog)successDialog.close();});
+  function showSuccess(booking){
+    document.querySelector('#bookingSuccessDoctor').textContent=booking.doctor;
+    document.querySelector('#bookingSuccessTime').textContent=booking.time;
+    document.querySelector('#bookingSuccessReference').textContent=booking.reference;
+    if(successDialog.showModal){successDialog.showModal();return;}
+    // Browsers without dialog support keep the message inside the form.
+    const success=document.querySelector('#formSuccess');
+    success.textContent='Booking successful. '+booking.doctor+', '+booking.time+'. Reference: '+booking.reference+'. Our front desk will confirm it with you.';success.classList.add('show');
+  }
+  function clearForm(){
+    form.reset();timeInput.value='';key=keyFor();selected=today;
+    if(new URLSearchParams(location.search).get('s')==='ent'){doctor.selectedIndex=1;document.querySelector('#spec-ent').checked=true;}
+  }
   form.addEventListener('submit',async event=>{
     event.preventDefault();if(!form.reportValidity()||loading||minute===null)return;
-    submit.disabled=true; const success=document.querySelector('#formSuccess');success.classList.remove('show');
+    submit.disabled=true; document.querySelector('#formSuccess').classList.remove('show');
     const fields=new FormData(form),body={name:fields.get('name'),phone:fields.get('phone'),age:fields.get('age')===''?null:Number(fields.get('age')),doctor:slug(),date:selected,minute,visit:fields.get('visit'),message:fields.get('message'),website:fields.get('website')};body.request_key=key(body);
-    try {const result=await api('book',body);success.textContent='Your appointment request has been saved. Reference: '+result.reference+'. Please call 99668 81811 if you need help.';success.classList.add('show');form.elements.message.value='';await load();}
+    const booking={doctor:doctorDetails[slug()].name,time:new Date(selected+'T12:00:00').toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+' at '+slots.find(s=>s.minute===minute).label};
+    try {const result=await api('book',body);clearForm();showSuccess({...booking,reference:result.reference});await load();}
     catch(error){await load();note.textContent=error.message;}finally{submit.disabled=loading||!ready||minute===null;}
   });
 })();
