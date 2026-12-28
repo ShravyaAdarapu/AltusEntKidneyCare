@@ -37,7 +37,7 @@
   };
   const modeDetails={
     clinic:{label:'In-clinic visit',fee:'₹800',feeLabel:'Consultation fee',place:'Shaikpet, Hyderabad',note:'One free follow-up visit within 10 days.'},
-    online:{label:'Online consultation',fee:'₹1,500',feeLabel:'Online consultation fee',place:'Online consultation',note:'Our front desk will call you to confirm the time and share payment and joining details.'}
+    online:{label:'Online consultation',fee:'₹1,000',feeLabel:'Online consultation fee',place:'Online consultation',note:'Our front desk will call you to confirm the time and share payment and joining details.'}
   };
   const mode=()=>form.elements.mode.value==='online'?'online':'clinic';
   function updateMode(){
