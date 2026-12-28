@@ -14,7 +14,7 @@ This package uses PHP 8.2+ and MySQL with PDO MySQL enabled. No payment integrat
 - Availability and cut-offs use Asia/Kolkata on the server. At 6:30 PM, today's earliest possible start is 7 PM. The last start is 9:30 PM. Bookings are offered up to 90 days ahead.
 - A requested appointment reserves its slot immediately. Staff must confirm it or cancel it. Cancelled slots become available again. Weekly-hour changes and date closures do not cancel existing appointments; staff must contact those patients separately.
 - Staff can view appointments by date, change their status, manage weekly hours and closed dates, and resolve enquiries. Staff sessions expire after 30 minutes of inactivity.
-- Forms store requests in the database and display a reference. They do not charge a payment or send an automatic WhatsApp/SMS/email notification. Reception must monitor the dashboard and call patients. Automatic messaging requires a separately configured provider and clinic-approved templates.
+- Forms store requests in the database, display a reference and email the patient a confirmation (see Patient emails). They do not charge a payment or send WhatsApp/SMS. Reception must monitor the dashboard and call patients.
 - Clinic totals displayed elsewhere on the site remain the supplied historical figures; the booking database is not a source for historical surgery or patient totals.
 - Back up the database through Hostinger, limit staff access, and agree a retention policy with the clinic. Never put the database export, config, test helpers or private documents in public_html.
 
@@ -27,6 +27,16 @@ This package uses PHP 8.2+ and MySQL with PDO MySQL enabled. No payment integrat
 If the original schema has already been imported, run `backend/update-evening-hours.sql` once to update existing schedules to 6–10 PM. Existing appointments and closed dates are preserved.
 
 Online consultation booking (₹1,500) needs `backend/add-online-consultation.sql` run once on an existing database, after a backup. New installations get it from `schema.sql`. Until it is run, the website keeps taking in-clinic bookings and hides the online option. Online and in-clinic bookings share the same doctor time slots. No online payment is taken; the front desk arranges payment with the patient.
+
+## Patient emails
+
+Each new booking or enquiry with an email address sends the patient one confirmation. Bookings added at the clinic desk do the same when reception enters an email. Each website booking or enquiry also sends a notice with the patient's name, phone and email to the `clinic` address; bookings added at the desk do not. Neither email repeats the patient's concern or message.
+
+1. After a backup, run `backend/add-patient-email.sql` once on an existing database. New installations get the columns from `schema.sql`. Until it is run, emails are sent but addresses are not saved or shown at the desk.
+2. Add the `mail` block from `backend/private/config.example.php` to `altus-private/config.php` with the sending mailbox. Until it is there, bookings and enquiries work as before and no email is sent.
+3. Make a test booking with your own email address, then cancel it at the desk.
+
+If the mail server refuses or is slow (8 seconds), the booking stays saved, the page does not claim an email was sent, and the reason is written to the PHP error log. One address can receive at most 6 emails a day. PHPMailer (`backend/public/api/lib/PHPMailer`, LGPL 2.1) sends the mail.
 
 ## Automatic deployment from GitHub
 
@@ -58,7 +68,7 @@ Reception can view/manage both doctors. Doctors can view both in the shared rece
 
 Doctor accounts can change their own passwords and reset the reception password after verifying their own current doctor password. Both doctors have this ability. Reception accounts have no password-change control and are denied by both password APIs. Reception resets are audited and invalidate all existing reception sessions. Password changes invalidate other sessions. Setting `active=0` in the account table revokes its sessions on the next protected request. Sessions have a 30-minute idle timeout and an 8-hour maximum duration. Passwords need at least 10 characters. A deployed account change requires signing in again.
 
-Appointment creation, status changes, rescheduling, schedule changes, enquiry updates and password changes are recorded in `audit_log` using staff/record IDs rather than copying patient concerns. Analytics are computed from saved bookings; they are not clinical outcomes or revenue reports. Public booking still creates pending requests and has no online payment or automatic messaging integration.
+Appointment creation, status changes, rescheduling, schedule changes, enquiry updates and password changes are recorded in `audit_log` using staff/record IDs rather than copying patient concerns. Analytics are computed from saved bookings; they are not clinical outcomes or revenue reports. Public booking still creates pending requests and has no online payment.
 
 Run `backend/bin/test-permissions.py` only with the isolated test PHP server on port 8094 and the disposable accounts from `setup-test.php`. The suite verifies doctor isolation and shared read-only behaviour, authorisation, input/CSRF checks, analytics scoping and session revocation.
 

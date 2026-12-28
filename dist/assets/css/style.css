@@ -1866,6 +1866,7 @@ html{color-scheme:only light;-webkit-text-size-adjust:100%;text-size-adjust:100%
 .booking-success-tick{display:grid;place-content:center;width:64px;height:64px;margin:0 auto 16px;border-radius:50%;background:#eef4ec;color:var(--ok);font-size:32px;line-height:1}
 .booking-success-dialog h2{margin:0 0 8px;font-size:1.7rem}
 .booking-success-dialog p{margin:0}
+.booking-success-dialog .booking-success-email{margin-top:10px;font-size:.92rem;overflow-wrap:anywhere}
 .booking-success-dialog dl{margin:20px 0;padding:4px 16px;border-radius:var(--radius-sm);background:var(--ivory-50);text-align:left;font-size:.95rem}
 .booking-success-dialog dl div{padding:10px 0}
 .booking-success-dialog dl div+div{border-top:1px solid var(--line)}

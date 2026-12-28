@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS appointments (
   start_minute SMALLINT UNSIGNED NOT NULL,
   patient_name VARCHAR(100) NOT NULL,
   phone VARCHAR(25) NOT NULL,
+  email VARCHAR(254) NULL,
   age TINYINT UNSIGNED NULL,
   visit_type VARCHAR(40) NOT NULL,
   consultation_mode ENUM('clinic','online') NOT NULL DEFAULT 'clinic',
@@ -55,6 +56,7 @@ CREATE TABLE IF NOT EXISTS enquiries (
   request_key VARCHAR(64) NOT NULL UNIQUE,
   patient_name VARCHAR(100) NOT NULL,
   phone VARCHAR(25) NOT NULL,
+  email VARCHAR(254) NULL,
   message TEXT NOT NULL,
   is_resolved BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP

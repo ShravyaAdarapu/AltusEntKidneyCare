@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require __DIR__ . '/lib/patient-email.php';
 
 date_default_timezone_set('Asia/Kolkata');
 const ONLINE_FEE = 1500; // Rupees. Also shown in booking.js and the site pages.
@@ -107,15 +108,23 @@ function phoneValue(array $data): string {
     return $phone;
 }
 
-function rateLimit(string $scope, int $max, int $seconds): void {
+function emailValue(array $data): string {
+    $email = textValue($data, 'email', 254, false);
+    if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) fail(422, 'Enter a valid email address.');
+    return $email;
+}
+
+function countHit(string $subject, int $seconds): int {
     global $config;
-    $address = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
-    $key = hash_hmac('sha256', $scope . '|' . $address, $config['secret']);
+    $key = hash_hmac('sha256', $subject, $config['secret']);
     $bucket = (int) floor(time() / $seconds);
     query('INSERT INTO rate_limits (rate_key, bucket, hits) VALUES (?, ?, 1)
         ON DUPLICATE KEY UPDATE hits = hits + 1', [$key, $bucket]);
-    $hits = query('SELECT hits FROM rate_limits WHERE rate_key = ? AND bucket = ?', [$key, $bucket])->fetchColumn();
-    if ((int)$hits > $max) fail(429, 'Too many attempts. Please wait before trying again.');
+    return (int)query('SELECT hits FROM rate_limits WHERE rate_key = ? AND bucket = ?', [$key, $bucket])->fetchColumn();
+}
+
+function rateLimit(string $scope, int $max, int $seconds): void {
+    if (countHit($scope . '|' . ($_SERVER['REMOTE_ADDR'] ?? 'unknown'), $seconds) > $max) fail(429, 'Too many attempts. Please wait before trying again.');
     if (random_int(1, 100) === 1) query('DELETE FROM rate_limits WHERE created_at < DATE_SUB(NOW(), INTERVAL 2 DAY)');
 }
 
@@ -208,6 +217,16 @@ function onlineReady(): bool {
     static $ready = null;
     return $ready ??= (bool)query("SHOW COLUMNS FROM appointments LIKE 'consultation_mode'")->fetch();
 }
+// Existing databases need backend/add-patient-email.sql. Until it has been run, confirmation
+// emails are still sent but the address is not saved for the clinic desk.
+function emailReady(): bool {
+    static $ready = null;
+    return $ready ??= (bool)query("SHOW COLUMNS FROM appointments LIKE 'email'")->fetch()
+        && (bool)query("SHOW COLUMNS FROM enquiries LIKE 'email'")->fetch();
+}
+function emailColumn(string $prefix = ''): string {
+    return emailReady() ? $prefix . 'email' : 'NULL AS email';
+}
 function modeColumns(): string {
     return onlineReady() ? 'a.consultation_mode,a.consultation_fee' : "'clinic' AS consultation_mode,NULL AS consultation_fee";
 }
@@ -233,6 +252,7 @@ function saveAppointment(array $data): array {
     $name = textValue($data, 'name', 100);
     if (strlen($name)<2) fail(422,'Enter the patient’s full name.');
     $phone = phoneValue($data);
+    $email = emailValue($data);
     $doctor = doctorValue(textValue($data, 'doctor', 30), true);
     $date = textValue($data, 'date', 10);
     dateValue($date);
@@ -246,7 +266,7 @@ function saveAppointment(array $data): array {
     if ($age !== null && (!is_int($age) || $age < 0 || $age > 120)) fail(422, 'Check the age.');
     $message = textValue($data, 'message', 2000, false);
     $key = requestKey($data);
-    $fingerprint = hash_hmac('sha256', json_encode([$name, $phone, $doctor['slug'], $date, $minute, $visit, $age, $message, $mode]), $config['secret']);
+    $fingerprint = hash_hmac('sha256', json_encode([$name, $phone, $doctor['slug'], $date, $minute, $visit, $age, $message, $mode, $email]), $config['secret']);
     // The doctor row is locked by this transaction before checking or reserving a slot.
     $previous = query('SELECT * FROM appointments WHERE request_key = ?', [$key])->fetch();
     if ($previous) {
@@ -258,10 +278,23 @@ function saveAppointment(array $data): array {
     query('INSERT INTO appointments (reference, request_key, fingerprint, doctor_id, visit_date, start_minute, patient_name, phone, age, visit_type, concern, status)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [$reference, $key, $fingerprint, $doctor['id'], $date, $minute, $name, $phone, $age, $visit, $message, 'requested']);
     $id = $db->lastInsertId();
+    if ($email !== '' && emailReady()) query('UPDATE appointments SET email = ? WHERE id = ?', [$email, $id]);
     // The server sets the fee. In-clinic fees stay unrecorded because follow-ups can be free.
     if ($mode === 'online') query('UPDATE appointments SET consultation_mode = ?, consultation_fee = ? WHERE id = ?', [$mode, ONLINE_FEE, $id]);
     query('INSERT INTO reservations (doctor_id, visit_date, start_minute, appointment_id) VALUES (?, ?, ?, ?)', [$doctor['id'], $date, $minute, $id]);
-    return ['reference' => $reference, 'status' => 'requested', 'date' => $date, 'minute' => $minute, 'mode' => $mode];
+    return ['reference' => $reference, 'status' => 'requested', 'date' => $date, 'minute' => $minute, 'mode' => $mode,
+        'email_job' => [$email, $name, $phone, ['doctor' => $doctor['name'], 'mode' => $mode, 'date' => $date, 'minute' => $minute, 'reference' => $reference]]];
+}
+
+// Call after the appointment is committed. A repeated request has no email job, so it is not emailed twice.
+function emailAppointment(array $result, bool $fromWebsite): array {
+    $job = $result['email_job'] ?? null;
+    unset($result['email_job']);
+    session_write_close();
+    $result['emailed'] = $job !== null && sendPatientEmail($job[0], $job[1], appointmentEmail($job[3]));
+    // Reception already knows about the bookings it adds at the desk.
+    if ($job !== null && $fromWebsite) sendClinicEmail($job[0], clinicEmail('booking', $job[1], $job[2], $job[0], bookingDetails($job[3])));
+    return $result;
 }
 
 $action = $_GET['action'] ?? '';
@@ -282,7 +315,7 @@ try {
         $db->beginTransaction();
         $result = saveAppointment($data);
         $db->commit();
-        respond($result, 201);
+        respond(emailAppointment($result, true), 201);
     }
     if ($action === 'contact') {
         $data = input();
@@ -290,16 +323,21 @@ try {
         if (!empty($data['website'])) fail(422, 'Please try again.');
         $name = textValue($data, 'name', 100);
         $phone = phoneValue($data);
+        $email = emailValue($data);
         $message = textValue($data, 'message', 2000);
         $key = requestKey($data);
         $previous = query('SELECT * FROM enquiries WHERE request_key = ?', [$key])->fetch();
         if ($previous) {
-            if ($previous['patient_name'] !== $name || $previous['phone'] !== $phone || $previous['message'] !== $message) fail(409, 'Refresh before sending a different enquiry.');
+            if ($previous['patient_name'] !== $name || $previous['phone'] !== $phone || $previous['message'] !== $message || (emailReady() && (string)$previous['email'] !== $email)) fail(409, 'Refresh before sending a different enquiry.');
             respond(['reference' => $previous['reference']]);
         }
         $reference = 'ENQ-' . strtoupper(bin2hex(random_bytes(6)));
         query('INSERT INTO enquiries (reference, request_key, patient_name, phone, message) VALUES (?, ?, ?, ?, ?)', [$reference, $key, $name, $phone, $message]);
-        respond(['reference' => $reference], 201);
+        if ($email !== '' && emailReady()) query('UPDATE enquiries SET email = ? WHERE reference = ?', [$email, $reference]);
+        session_write_close();
+        $emailed = sendPatientEmail($email, $name, enquiryEmail($reference));
+        sendClinicEmail($email, clinicEmail('query', $name, $phone, $email, ['Reference' => $reference]));
+        respond(['reference' => $reference, 'emailed' => $emailed], 201);
     }
     if ($action === 'login') {
         $data = input();
@@ -328,8 +366,8 @@ try {
             dateValue($date);
             $doctorFilter = $viewer['role']==='doctor' ? ' AND d.id='.(int)$viewer['doctor_id'] : '';
             respond([
-                'appointments'=>query('SELECT a.id,a.reference,a.visit_date,a.start_minute,a.patient_name,a.phone,a.age,a.visit_type,'.modeColumns().',a.concern,a.status,d.name AS doctor FROM appointments a JOIN doctors d ON d.id=a.doctor_id WHERE a.visit_date=?'.$doctorFilter.' ORDER BY a.start_minute,a.id',[$date])->fetchAll(),
-                'enquiries'=>$viewer['role']==='reception' ? query('SELECT id,reference,patient_name,phone,message,is_resolved,created_at FROM enquiries ORDER BY id DESC LIMIT 100')->fetchAll() : [],
+                'appointments'=>query('SELECT a.id,a.reference,a.visit_date,a.start_minute,a.patient_name,a.phone,'.emailColumn('a.').',a.age,a.visit_type,'.modeColumns().',a.concern,a.status,d.name AS doctor FROM appointments a JOIN doctors d ON d.id=a.doctor_id WHERE a.visit_date=?'.$doctorFilter.' ORDER BY a.start_minute,a.id',[$date])->fetchAll(),
+                'enquiries'=>$viewer['role']==='reception' ? query('SELECT id,reference,patient_name,phone,'.emailColumn().',message,is_resolved,created_at FROM enquiries ORDER BY id DESC LIMIT 100')->fetchAll() : [],
                 'hours'=>query('SELECT d.slug,h.weekday,h.is_open,h.start_minute,h.end_minute FROM weekly_hours h JOIN doctors d ON d.id=h.doctor_id WHERE 1=1'.$doctorFilter.' ORDER BY d.id,h.weekday')->fetchAll(),
                 'closures'=>query('SELECT d.slug,c.closed_date FROM closed_dates c JOIN doctors d ON d.id=c.doctor_id WHERE c.closed_date>=CURRENT_DATE'.$doctorFilter.' ORDER BY c.closed_date')->fetchAll(),
             ]);
@@ -403,7 +441,7 @@ try {
             $clause = implode(' AND ', $where);
             $page = $data['page'] ?? 1; if (!is_int($page) || $page<1 || $page>100000) fail(422,'Choose a valid page.'); $offset = ($page - 1) * 25;
             $total = (int)query('SELECT COUNT(*) FROM appointments a JOIN doctors d ON d.id=a.doctor_id WHERE '.$clause, $params)->fetchColumn();
-            $rows = query('SELECT a.id,a.reference,a.visit_date,a.start_minute,a.patient_name,a.phone,a.age,a.visit_type,'.modeColumns().',a.concern,a.status,d.slug AS doctor_slug,d.name AS doctor FROM appointments a JOIN doctors d ON d.id=a.doctor_id WHERE '.$clause.' ORDER BY a.visit_date,a.start_minute,a.id LIMIT 25 OFFSET '.$offset, $params)->fetchAll();
+            $rows = query('SELECT a.id,a.reference,a.visit_date,a.start_minute,a.patient_name,a.phone,'.emailColumn('a.').',a.age,a.visit_type,'.modeColumns().',a.concern,a.status,d.slug AS doctor_slug,d.name AS doctor FROM appointments a JOIN doctors d ON d.id=a.doctor_id WHERE '.$clause.' ORDER BY a.visit_date,a.start_minute,a.id LIMIT 25 OFFSET '.$offset, $params)->fetchAll();
             $summaryParams = [$from,$to]; $summaryWhere = 'a.visit_date BETWEEN ? AND ?';
             if ($slug !== '') {$summaryWhere .= ' AND d.slug = ?'; $summaryParams[] = $slug;}
             $summary = query('SELECT a.status,COUNT(*) AS total FROM appointments a JOIN doctors d ON d.id=a.doctor_id WHERE '.$summaryWhere.' GROUP BY a.status', $summaryParams)->fetchAll();
@@ -422,7 +460,7 @@ try {
             $db->beginTransaction(); $result = saveAppointment($data);
             audit('appointment.create',(int)query('SELECT id FROM appointments WHERE reference=?',[$result['reference']])->fetchColumn());
             // Reception creates a requested booking; use Confirm after verifying details.
-            $db->commit(); respond($result,201);
+            $db->commit(); respond(emailAppointment($result,false),201);
         }
         if ($action === 'admin-reschedule') {
             $id = positiveId($data); $date = textValue($data,'date',10); dateValue($date);

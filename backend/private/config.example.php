@@ -8,4 +8,14 @@ return [
     'admin_user' => 'reception',
     'admin_hash' => '', // Generate with backend/bin/password.php.
     'require_https' => true,
+    // Mailbox that sends confirmation emails to patients. Leave host empty to send none.
+    'mail' => [
+        'host' => '', // smtp.hostinger.com for a Hostinger mailbox, smtp.gmail.com for Gmail.
+        'port' => 465,
+        'username' => '', // Full email address of the mailbox.
+        'password' => '', // Mailbox password. Gmail needs an app password.
+        'from' => '', // Same address as username.
+        'reply_to' => 'altusentkidneycare@gmail.com', // Where patients' replies go.
+        'clinic' => 'altusentkidneycare@gmail.com', // Told about each website booking and query. Leave empty for none.
+    ],
 ];

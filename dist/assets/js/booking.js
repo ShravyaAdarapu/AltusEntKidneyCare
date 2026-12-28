@@ -23,7 +23,7 @@
     contact.addEventListener('submit',async event => {
       event.preventDefault(); if(sending||!contact.reportValidity()) return;
       const button=contact.querySelector('[type=submit]');sending=true;button.disabled=true;note.textContent='Sending your enquiry…';
-      try {await bootstrap(); const body=Object.fromEntries(new FormData(contact)); body.request_key=key(body); const result=await api('contact',body); note.textContent='Thank you. Your enquiry has been saved. Reference: '+result.reference+'. Our front desk will get in touch.'; contact.reset();key=keyFor();}
+      try {await bootstrap(); const body=Object.fromEntries(new FormData(contact)); body.request_key=key(body); const result=await api('contact',body); note.textContent='Thank you. Your enquiry has been saved. Reference: '+result.reference+'. Our front desk will get in touch.'+(result.emailed?' We have emailed a confirmation to '+body.email+'.':''); contact.reset();key=keyFor();}
       catch(error){note.textContent=error.message;} finally{sending=false;button.disabled=false;}
     });
   }
@@ -114,10 +114,12 @@
     document.querySelector('#bookingSuccessMode').textContent=booking.mode;
     document.querySelector('#bookingSuccessTime').textContent=booking.time;
     document.querySelector('#bookingSuccessReference').textContent=booking.reference;
+    const sent=booking.emailed?'We have emailed these details to '+booking.emailed+'. If you do not see the email, check your spam folder.':'';
+    const emailNote=document.querySelector('#bookingSuccessEmail');emailNote.textContent=sent;emailNote.hidden=!sent;
     if(successDialog.showModal){successDialog.showModal();return;}
     // Browsers without dialog support keep the message inside the form.
     const success=document.querySelector('#formSuccess');
-    success.textContent='Booking successful. '+booking.doctor+', '+booking.mode+', '+booking.time+'. Reference: '+booking.reference+'. Our front desk will confirm it with you.';success.classList.add('show');
+    success.textContent='Booking successful. '+booking.doctor+', '+booking.mode+', '+booking.time+'. Reference: '+booking.reference+'. Our front desk will confirm it with you.'+(sent?' '+sent:'');success.classList.add('show');
   }
   function clearForm(){
     form.reset();timeInput.value='';key=keyFor();selected=today;
@@ -126,9 +128,9 @@
   form.addEventListener('submit',async event=>{
     event.preventDefault();if(!form.reportValidity()||loading||minute===null)return;
     submit.disabled=true; document.querySelector('#formSuccess').classList.remove('show');
-    const fields=new FormData(form),body={name:fields.get('name'),phone:fields.get('phone'),age:fields.get('age')===''?null:Number(fields.get('age')),doctor:slug(),mode:mode(),date:selected,minute,visit:fields.get('visit'),message:fields.get('message'),website:fields.get('website')};body.request_key=key(body);
+    const fields=new FormData(form),body={name:fields.get('name'),phone:fields.get('phone'),email:fields.get('email').trim(),age:fields.get('age')===''?null:Number(fields.get('age')),doctor:slug(),mode:mode(),date:selected,minute,visit:fields.get('visit'),message:fields.get('message'),website:fields.get('website')};body.request_key=key(body);
     const booking={doctor:doctorDetails[slug()].name,mode:modeDetails[mode()].label+' · '+modeDetails[mode()].fee,time:new Date(selected+'T12:00:00').toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+' at '+slots.find(s=>s.minute===minute).label};
-    try {const result=await api('book',body);clearForm();showSuccess({...booking,reference:result.reference});await load();}
+    try {const result=await api('book',body);clearForm();showSuccess({...booking,reference:result.reference,emailed:result.emailed===true?body.email:''});await load();}
     catch(error){await load();note.textContent=error.message;}finally{submit.disabled=loading||!ready||minute===null;}
   });
 })();
