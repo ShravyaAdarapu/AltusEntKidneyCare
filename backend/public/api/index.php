@@ -3,7 +3,9 @@ declare(strict_types=1);
 require __DIR__ . '/lib/patient-email.php';
 
 date_default_timezone_set('Asia/Kolkata');
-const ONLINE_FEE = 1500; // Rupees. Also shown in booking.js and the site pages.
+// Rupees. Also shown in booking.js and the site pages.
+const CLINIC_FEE = 1000;
+const ONLINE_FEE = 1500;
 ini_set('display_errors', '0');
 header('Cache-Control: no-store, private');
 header('X-Content-Type-Options: nosniff');
@@ -224,6 +226,11 @@ function emailReady(): bool {
     return $ready ??= (bool)query("SHOW COLUMNS FROM appointments LIKE 'email'")->fetch()
         && (bool)query("SHOW COLUMNS FROM enquiries LIKE 'email'")->fetch();
 }
+// Existing databases need backend/add-payment-received.sql before the desk can mark payments.
+function paymentReady(): bool {
+    static $ready = null;
+    return $ready ??= (bool)query("SHOW COLUMNS FROM appointments LIKE 'payment_received_at'")->fetch();
+}
 function emailColumn(string $prefix = ''): string {
     return emailReady() ? $prefix . 'email' : 'NULL AS email';
 }
@@ -283,7 +290,7 @@ function saveAppointment(array $data): array {
     if ($mode === 'online') query('UPDATE appointments SET consultation_mode = ?, consultation_fee = ? WHERE id = ?', [$mode, ONLINE_FEE, $id]);
     query('INSERT INTO reservations (doctor_id, visit_date, start_minute, appointment_id) VALUES (?, ?, ?, ?)', [$doctor['id'], $date, $minute, $id]);
     return ['reference' => $reference, 'status' => 'requested', 'date' => $date, 'minute' => $minute, 'mode' => $mode,
-        'email_job' => [$email, $name, $phone, ['doctor' => $doctor['name'], 'mode' => $mode, 'date' => $date, 'minute' => $minute, 'reference' => $reference]]];
+        'email_job' => [$email, $name, $phone, ['doctor' => $doctor['name'], 'specialty' => $doctor['specialty'], 'mode' => $mode, 'visit' => $visit, 'date' => $date, 'minute' => $minute, 'reference' => $reference]]];
 }
 
 // Call after the appointment is committed. A repeated request has no email job, so it is not emailed twice.
@@ -292,8 +299,9 @@ function emailAppointment(array $result, bool $fromWebsite): array {
     unset($result['email_job']);
     session_write_close();
     $result['emailed'] = $job !== null && sendPatientEmail($job[0], $job[1], appointmentEmail($job[3]));
+    $result['payment_requested'] = $result['emailed'] && paymentRequested($job[3]);
     // Reception already knows about the bookings it adds at the desk.
-    if ($job !== null && $fromWebsite) sendClinicEmail($job[0], clinicEmail('booking', $job[1], $job[2], $job[0], bookingDetails($job[3])));
+    if ($job !== null && $fromWebsite) sendClinicEmail($job[0], clinicEmail('booking', $job[1], $job[2], $job[0], bookingDetails($job[3]), $result['payment_requested']));
     return $result;
 }
 
@@ -441,11 +449,11 @@ try {
             $clause = implode(' AND ', $where);
             $page = $data['page'] ?? 1; if (!is_int($page) || $page<1 || $page>100000) fail(422,'Choose a valid page.'); $offset = ($page - 1) * 25;
             $total = (int)query('SELECT COUNT(*) FROM appointments a JOIN doctors d ON d.id=a.doctor_id WHERE '.$clause, $params)->fetchColumn();
-            $rows = query('SELECT a.id,a.reference,a.visit_date,a.start_minute,a.patient_name,a.phone,'.emailColumn('a.').',a.age,a.visit_type,'.modeColumns().',a.concern,a.status,d.slug AS doctor_slug,d.name AS doctor FROM appointments a JOIN doctors d ON d.id=a.doctor_id WHERE '.$clause.' ORDER BY a.visit_date,a.start_minute,a.id LIMIT 25 OFFSET '.$offset, $params)->fetchAll();
+            $rows = query('SELECT a.id,a.reference,a.visit_date,a.start_minute,a.patient_name,a.phone,'.emailColumn('a.').',a.age,a.visit_type,'.modeColumns().','.(paymentReady() ? 'a.payment_received_at' : 'NULL AS payment_received_at').',a.concern,a.status,d.slug AS doctor_slug,d.name AS doctor FROM appointments a JOIN doctors d ON d.id=a.doctor_id WHERE '.$clause.' ORDER BY a.visit_date,a.start_minute,a.id LIMIT 25 OFFSET '.$offset, $params)->fetchAll();
             $summaryParams = [$from,$to]; $summaryWhere = 'a.visit_date BETWEEN ? AND ?';
             if ($slug !== '') {$summaryWhere .= ' AND d.slug = ?'; $summaryParams[] = $slug;}
             $summary = query('SELECT a.status,COUNT(*) AS total FROM appointments a JOIN doctors d ON d.id=a.doctor_id WHERE '.$summaryWhere.' GROUP BY a.status', $summaryParams)->fetchAll();
-            respond(['appointments'=>$rows,'total'=>$total,'page'=>$page,'summary'=>$summary,'enquiries_unresolved'=>$viewer['role']==='reception'?(int)query('SELECT COUNT(*) FROM enquiries WHERE is_resolved=0')->fetchColumn():null]);
+            respond(['appointments'=>$rows,'payments_ready'=>paymentReady(),'total'=>$total,'page'=>$page,'summary'=>$summary,'enquiries_unresolved'=>$viewer['role']==='reception'?(int)query('SELECT COUNT(*) FROM enquiries WHERE is_resolved=0')->fetchColumn():null]);
         }
         if ($action === 'admin-history') {
             $name = textValue($data, 'name', 100); $phone = phoneValue($data);
@@ -502,6 +510,25 @@ try {
             audit('appointment.'.$status,$id);
             $db->commit();
             respond(['ok' => true]);
+        }
+        if ($action === 'admin-payment') {
+            $id = positiveId($data);
+            if (!paymentReady()) fail(503, 'Payments cannot be recorded yet. The database update is pending.');
+            $row = query('SELECT doctor_id FROM appointments WHERE id = ?', [$id])->fetch();
+            if (!$row) fail(404, 'Appointment not found.');
+            manageDoctor((int)$row['doctor_id']);
+            $db->beginTransaction();
+            $current = query('SELECT a.*,d.name AS doctor FROM appointments a JOIN doctors d ON d.id = a.doctor_id WHERE a.id = ? FOR UPDATE', [$id])->fetch();
+            if ($current['payment_received_at'] !== null) fail(409, 'This payment is already recorded. Refresh the dashboard.');
+            if (!in_array($current['status'], ['requested', 'confirmed'], true)) fail(409, 'Only pending or confirmed appointments can be marked as paid.');
+            // Paying confirms the appointment.
+            query("UPDATE appointments SET payment_received_at = NOW(), status = 'confirmed' WHERE id = ?", [$id]);
+            audit('appointment.payment', $id);
+            $db->commit();
+            session_write_close();
+            $email = (string)($current['email'] ?? '');
+            $booking = ['doctor' => $current['doctor'], 'mode' => $current['consultation_mode'] ?? 'clinic', 'date' => $current['visit_date'], 'minute' => (int)$current['start_minute'], 'reference' => $current['reference']];
+            respond(['ok' => true, 'has_email' => $email !== '', 'emailed' => sendPatientEmail($email, $current['patient_name'], paymentEmail($booking), false)]);
         }
         if ($action === 'admin-hours') {
             $slug = textValue($data, 'doctor', 30);

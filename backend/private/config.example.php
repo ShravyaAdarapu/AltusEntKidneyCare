@@ -9,6 +9,8 @@ return [
     'admin_hash' => '', // Generate with backend/bin/password.php.
     'require_https' => true,
     // Mailbox that sends confirmation emails to patients. Leave host empty to send none.
+    // UPI account for the payment QR in booking emails. Leave id empty to send no QR.
+    'upi' => ['id' => '', 'name' => ''],
     'mail' => [
         'host' => '', // smtp.hostinger.com for a Hostinger mailbox, smtp.gmail.com for Gmail.
         'port' => 465,

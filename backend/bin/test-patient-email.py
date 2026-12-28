@@ -41,6 +41,15 @@ for text in parts(inbox[0]):
  assert 'Private concern' not in text,text
 assert call(public,'book',first,token)[1]['reference']==saved['reference'] and len(inbox)==1
 assert call(public,'book',{**first,'email':'other@patient.test'},token)[0]==409
+# The booking email asks for the exact fee and carries the QR code.
+def qr(mail):return [p.get_payload(decode=True) for p in mail.walk() if p.get_content_type()=='image/png']
+assert inbox[0]['Subject']=='Your appointment booking: Ref. '+saved['reference'] and all('In-clinic visit: ₹1,000 | Online consultation: ₹1,500' in text and '(ENT Care)' in text for text in parts(inbox[0]))
+assert saved['payment_requested'] is True and '₹1,000' in parts(inbox[0])[0] and 'clinic.test@okbank' in parts(inbox[0])[1] and 'cid:upi-qr' in parts(inbox[0])[1]
+try:
+ import cv2,numpy
+ link,_,_=cv2.QRCodeDetector().detectAndDecode(cv2.imdecode(numpy.frombuffer(qr(inbox[0])[0],numpy.uint8),0))
+ assert link=='upi://pay?pa=clinic.test@okbank&pn=Altus%20Test%20%26%20Clinic&am=1000.00&cu=INR&tn='+saved['reference'],link
+except ImportError:assert qr(inbox[0])[0].startswith(b'\x89PNG');print('QR not decoded: opencv-python-headless is not installed.')
 for bad in ['no-at-sign','a@b','x@y.test\r\nBcc: z@y.test',5]:assert call(public,'book',body(free[1],email=bad),token)[0]==422,bad
 # A page cached before this change sends no email address.
 code,plain=call(public,'book',body(free[1],email=''),token);assert code==201 and plain['emailed'] is False and len(inbox)==1,(code,plain)
@@ -60,13 +69,24 @@ desk=client();_,b=call(desk,'bootstrap');code,login=call(desk,'login',dict(usern
 staff=login['csrf'];code,made=call(desk,'admin-create',body(free[2],mode='online'),staff) if boot['online_available'] else call(desk,'admin-create',body(free[2]),staff)
 assert code==201 and made['emailed'] is True,(code,made)
 if boot['online_available']:assert '₹1,500' in parts(inbox[2])[0] and 'Shaikpet' not in parts(inbox[2])[0]
-rows=call(desk,'admin-list',{'from':date,'to':date,'doctor':'','status':'','search':tag,'page':1},staff)[1]['appointments']
+desk_list=call(desk,'admin-list',{'from':date,'to':date,'doctor':'','status':'','search':tag,'page':1},staff)[1];rows=desk_list['appointments']
 office=call(desk,'admin-data&date='+date)[1];stored=next(e for e in office['enquiries'] if e['reference']==asked['reference'])['email']
 if stored is None:assert [r['email'] for r in rows]==[None]*3,rows;print('Database not updated yet: emails are sent, addresses are not saved.')
 else:assert [r['email'] for r in rows]==[to,None,to] and stored==to,(rows,stored)
 
+# Reception marks the payment: confirmed once, with one email.
+if desk_list['payments_ready']:
+ paid=next(r for r in rows if r['reference']==saved['reference']);n=len(inbox)
+ code,done=call(desk,'admin-payment',dict(id=paid['id']),staff);assert code==200 and done['emailed'] is (paid['email'] is not None),(code,done)
+ if done['emailed']:
+  for text in parts(inbox.pop()):
+   for wanted in ['payment','confirmed','₹1,000','old reports','be on time',saved['reference']]:assert wanted in text,(wanted,text)
+ assert call(desk,'admin-payment',dict(id=paid['id']),staff)[0]==409 and len(inbox)==n
+ now=call(desk,'admin-list',{'from':date,'to':date,'doctor':'','status':'','search':saved['reference'],'page':1},staff)[1]['appointments'][0];assert now['status']=='confirmed' and now['payment_received_at'],now
+ assert call(public,'admin-payment',dict(id=paid['id']),token)[0]==401
+# An in-clinic follow-up may be free, so it is not asked to pay.
 # Six emails a day for one address, then the booking is still saved without one.
-sent=[call(desk,'admin-create',body(m),staff)[1]['emailed'] for m in free[3:7]];assert sent==[True]*3+[False] and len(inbox)==6,(sent,len(inbox))
+sent=[call(desk,'admin-create',body(m,visit='Follow-up'),staff)[1] for m in free[3:7]];assert not any(s['payment_requested'] for s in sent) and not qr(inbox[-1]) and 'UPI' not in parts(inbox[-1])[0];sent=[s['emailed'] for s in sent];assert sent==[True]*3+[False] and len(inbox)==6,(sent,len(inbox))
 assert len(notices)==3,'desk bookings do not notify the clinic'
 # The mail server is down: the enquiry is saved and the page does not claim an email.
 server.shutdown();server.server_close()

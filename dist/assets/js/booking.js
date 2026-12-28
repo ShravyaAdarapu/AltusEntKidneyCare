@@ -37,7 +37,7 @@
   };
   const modeDetails={
     clinic:{label:'In-clinic visit',fee:'₹1,000',feeLabel:'Consultation fee',place:'Shaikpet, Hyderabad',note:'One free follow-up visit within 10 days.'},
-    online:{label:'Online consultation',fee:'₹1,500',feeLabel:'Online consultation fee',place:'Online consultation',note:'Our front desk will call you to confirm the time and share payment and joining details.'}
+    online:{label:'Online consultation',fee:'₹1,500',feeLabel:'Online consultation fee',place:'Online consultation',note:'We will email you a payment QR code. Our front desk will share the joining details.'}
   };
   const mode=()=>form.elements.mode.value==='online'?'online':'clinic';
   function updateMode(){
@@ -114,12 +114,13 @@
     document.querySelector('#bookingSuccessMode').textContent=booking.mode;
     document.querySelector('#bookingSuccessTime').textContent=booking.time;
     document.querySelector('#bookingSuccessReference').textContent=booking.reference;
-    const sent=booking.emailed?'We have emailed these details to '+booking.emailed+'. If you do not see the email, check your spam folder.':'';
+    const sent=booking.emailed?(booking.payment?'To confirm your appointment, please pay using the QR code we have emailed to ':'We have emailed these details to ')+booking.emailed+'. If you do not see the email, check your spam folder.':'';
+    document.querySelector('#bookingSuccessText').textContent=booking.payment?'Thank you. Your appointment has been booked on our website.':'Thank you. We have received your appointment request, and our front desk will confirm it with you.';
     const emailNote=document.querySelector('#bookingSuccessEmail');emailNote.textContent=sent;emailNote.hidden=!sent;
     if(successDialog.showModal){successDialog.showModal();return;}
     // Browsers without dialog support keep the message inside the form.
     const success=document.querySelector('#formSuccess');
-    success.textContent='Booking successful. '+booking.doctor+', '+booking.mode+', '+booking.time+'. Reference: '+booking.reference+'. Our front desk will confirm it with you.'+(sent?' '+sent:'');success.classList.add('show');
+    success.textContent='Booking successful. '+booking.doctor+', '+booking.mode+', '+booking.time+'. Reference: '+booking.reference+'.'+(booking.payment?'':' Our front desk will confirm it with you.')+(sent?' '+sent:'');success.classList.add('show');
   }
   function clearForm(){
     form.reset();timeInput.value='';key=keyFor();selected=today;
@@ -130,7 +131,7 @@
     submit.disabled=true; document.querySelector('#formSuccess').classList.remove('show');
     const fields=new FormData(form),body={name:fields.get('name'),phone:fields.get('phone'),email:fields.get('email').trim(),age:fields.get('age')===''?null:Number(fields.get('age')),doctor:slug(),mode:mode(),date:selected,minute,visit:fields.get('visit'),message:fields.get('message'),website:fields.get('website')};body.request_key=key(body);
     const booking={doctor:doctorDetails[slug()].name,mode:modeDetails[mode()].label+' · '+modeDetails[mode()].fee,time:new Date(selected+'T12:00:00').toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+' at '+slots.find(s=>s.minute===minute).label};
-    try {const result=await api('book',body);clearForm();showSuccess({...booking,reference:result.reference,emailed:result.emailed===true?body.email:''});await load();}
+    try {const result=await api('book',body);clearForm();showSuccess({...booking,reference:result.reference,emailed:result.emailed===true?body.email:'',payment:result.payment_requested===true});await load();}
     catch(error){await load();note.textContent=error.message;}finally{submit.disabled=loading||!ready||minute===null;}
   });
 })();

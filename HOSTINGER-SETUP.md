@@ -36,6 +36,8 @@ Each new booking or enquiry with an email address sends the patient one confirma
 2. Add the `mail` block from `backend/private/config.example.php` to `altus-private/config.php` with the sending mailbox. Until it is there, bookings and enquiries work as before and no email is sent.
 3. Make a test booking with your own email address, then cancel it at the desk.
 
+Payment by UPI: after a backup, run `backend/add-payment-received.sql` once, then add the `upi` block (UPI ID and account name) to `altus-private/config.php`. Booking emails then carry a QR code with the exact fee and the appointment reference as the payment note. In-clinic follow-ups get no QR, because they can be free. A UPI QR does not tell the website that someone has paid: staff check the clinic account and press **Payment received** at the desk, which confirms the appointment and emails the patient. Without the `upi` block, emails say the front desk will confirm.
+
 If the mail server refuses or is slow (8 seconds), the booking stays saved, the page does not claim an email was sent, and the reason is written to the PHP error log. One address can receive at most 6 emails a day. PHPMailer (`backend/public/api/lib/PHPMailer`, LGPL 2.1) sends the mail.
 
 ## Automatic deployment from GitHub
@@ -68,7 +70,7 @@ Reception can view/manage both doctors. Doctors can view both in the shared rece
 
 Doctor accounts can change their own passwords and reset the reception password after verifying their own current doctor password. Both doctors have this ability. Reception accounts have no password-change control and are denied by both password APIs. Reception resets are audited and invalidate all existing reception sessions. Password changes invalidate other sessions. Setting `active=0` in the account table revokes its sessions on the next protected request. Sessions have a 30-minute idle timeout and an 8-hour maximum duration. Passwords need at least 10 characters. A deployed account change requires signing in again.
 
-Appointment creation, status changes, rescheduling, schedule changes, enquiry updates and password changes are recorded in `audit_log` using staff/record IDs rather than copying patient concerns. Analytics are computed from saved bookings; they are not clinical outcomes or revenue reports. Public booking still creates pending requests and has no online payment.
+Appointment creation, status changes, rescheduling, schedule changes, enquiry updates and password changes are recorded in `audit_log` using staff/record IDs rather than copying patient concerns. Analytics are computed from saved bookings; they are not clinical outcomes or revenue reports. Public booking still creates pending requests.
 
 Run `backend/bin/test-permissions.py` only with the isolated test PHP server on port 8094 and the disposable accounts from `setup-test.php`. The suite verifies doctor isolation and shared read-only behaviour, authorisation, input/CSRF checks, analytics scoping and session revocation.
 
