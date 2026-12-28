@@ -35,7 +35,7 @@ code,old=call(public,'book',body(free[1]),token);assert code==201 and old['mode'
 assert call(public,'book',body(free[2],mode='phone'),token)[0]==422
 assert call(desk,'admin-create',body(free[2],mode='online'),staff)[0]==201
 rows=call(desk,'admin-list',f,staff)[1]['appointments']
-assert [(r['consultation_mode'],r['consultation_fee'] and int(r['consultation_fee'])) for r in rows]==[('online',1000),('clinic',None),('online',1000)],rows
+assert [(r['consultation_mode'],r['consultation_fee'] and int(r['consultation_fee'])) for r in rows]==[('online',1500),('clinic',None),('online',1500)],rows
 assert call(desk,'admin-list',{**f,'mode':'online'},staff)[1]['total']==2
 assert call(desk,'admin-list',{**f,'mode':'clinic'},staff)[1]['total']==1
 assert call(desk,'admin-list',{**f,'mode':'other'},staff)[0]==422

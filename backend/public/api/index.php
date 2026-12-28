@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 date_default_timezone_set('Asia/Kolkata');
-const ONLINE_FEE = 1000; // Rupees. Also shown in booking.js and the site pages.
+const ONLINE_FEE = 1500; // Rupees. Also shown in booking.js and the site pages.
 ini_set('display_errors', '0');
 header('Cache-Control: no-store, private');
 header('X-Content-Type-Options: nosniff');

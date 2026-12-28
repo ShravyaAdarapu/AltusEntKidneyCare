@@ -14,7 +14,7 @@ Edit content in `src/pages/*.html`; clinic phone, email and address live in `SIT
 
 ## Placeholder / dummy (must be replaced before launch)
 - OPD timings and doctor days (Mon–Sat 5–9 PM, Sun morning; Chetan Mon/Wed/Fri, Mounika Tue/Thu/Sat)
-- Consultation fees on Patient Info page (₹800 etc.)
+- Consultation fees on Patient Info page (₹1,000 etc.)
 - Patient testimonials on home page (sample text; check NMC advertising rules before using real ones)
 - "18+ years combined" and "40+ procedures" stats
 - Clinic facilities (endoscopy station, sample collection, lift/parking) and partner-hospital wording

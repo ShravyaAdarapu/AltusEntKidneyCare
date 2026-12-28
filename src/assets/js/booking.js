@@ -36,8 +36,8 @@
     mounika:{name:'Dr. T. Mounika Rao',specialty:'ENT, Head & Neck Surgeon',registration:'89681',photo:'assets/img/dr-mounika-960-5029c4c306.webp'}
   };
   const modeDetails={
-    clinic:{label:'In-clinic visit',fee:'₹800',feeLabel:'Consultation fee',place:'Shaikpet, Hyderabad',note:'One free follow-up visit within 10 days.'},
-    online:{label:'Online consultation',fee:'₹1,000',feeLabel:'Online consultation fee',place:'Online consultation',note:'Our front desk will call you to confirm the time and share payment and joining details.'}
+    clinic:{label:'In-clinic visit',fee:'₹1,000',feeLabel:'Consultation fee',place:'Shaikpet, Hyderabad',note:'One free follow-up visit within 10 days.'},
+    online:{label:'Online consultation',fee:'₹1,500',feeLabel:'Online consultation fee',place:'Online consultation',note:'Our front desk will call you to confirm the time and share payment and joining details.'}
   };
   const mode=()=>form.elements.mode.value==='online'?'online':'clinic';
   function updateMode(){
